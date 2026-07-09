@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clipsmith — Shorts Cutter</title>
+<style>
+  :root{
+    --bg:#0b0c0a;
+    --panel:#141510;
+    --line:#2a2b24;
+    --gold:#e0a94c;
+    --gold-dim:#8a6a2e;
+    --text:#ece7d9;
+    --muted:#8a8a7d;
+    --danger:#c65b4e;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    min-height:100vh;
+  }
+  header{
+    padding:32px 24px 16px; text-align:center; border-bottom:1px solid var(--line);
+  }
+  header h1{
+    font-family:Georgia,'Times New Roman',serif; font-weight:700;
+    letter-spacing:0.5px; font-size:32px; margin:0 0 6px;
+    color:var(--gold);
+  }
+  header p{ margin:0; color:var(--muted); font-size:14px; }
+
+  main{ max-width:720px; margin:0 auto; padding:28px 20px 60px; }
+
+  .step{
+    background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    padding:20px; margin-bottom:16px;
+  }
+  .step-label{
+    display:flex; align-items:center; gap:10px; font-size:13px;
+    text-transform:uppercase; letter-spacing:1px; color:var(--gold);
+    margin-bottom:12px; font-weight:600;
+  }
+  .step-num{
+    width:22px; height:22px; border-radius:50%; border:1px solid var(--gold-dim);
+    display:flex; align-items:center; justify-content:center; font-size:12px;
+    color:var(--gold);
+  }
+
+  input[type=password], input[type=number]{
+    width:100%; background:#0e0f0b; border:1px solid var(--line); color:var(--text);
+    padding:10px 12px; border-radius:6px; font-size:14px;
+  }
+  input[type=password]:focus, input[type=number]:focus{ outline:1px solid var(--gold-dim); }
+  .hint{ color:var(--muted); font-size:12px; margin-top:8px; line-height:1.5; }
+  .hint a{ color:var(--gold); }
+
+  #dropzone{
+    border:2px dashed var(--line); border-radius:8px; padding:30px;
+    text-align:center; cursor:pointer; transition:border-color .15s;
+  }
+  #dropzone.drag{ border-color:var(--gold); }
+  #dropzone p{ margin:6px 0; color:var(--muted); font-size:13px; }
+  #fileName{ color:var(--gold); font-weight:600; }
+
+  .row{ display:flex; gap:12px; }
+  .row > div{ flex:1; }
+  label.small{ display:block; font-size:12px; color:var(--muted); margin-bottom:6px; }
+
+  button{
+    background:var(--gold); color:#181305; border:none; border-radius:6px;
+    padding:13px 20px; font-size:15px; font-weight:700; cursor:pointer;
+    width:100%; letter-spacing:0.3px;
+  }
+  button:disabled{ background:#3a3a30; color:#777; cursor:not-allowed; }
+  button:hover:not(:disabled){ background:#eeb862; }
+
+  #log{
+    background:#0a0a08; border:1px solid var(--line); border-radius:6px;
+    padding:12px; font-family:'Consolas',monospace; font-size:12.5px;
+    max-height:220px; overflow-y:auto; white-space:pre-wrap; color:#b9c99a;
+    margin-top:14px; display:none;
+  }
+  .progress-bar{
+    height:6px; background:#0a0a08; border-radius:3px; overflow:hidden; margin-top:10px; display:none;
+  }
+  .progress-bar > div{ height:100%; background:var(--gold); width:0%; transition:width .2s; }
+
+  .result-card{
+    background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    padding:20px; margin-bottom:16px; text-align:center;
+  }
+  .result-card .rank{
+    display:inline-block; background:var(--gold); color:#181305; font-weight:700;
+    font-size:11px; padding:3px 9px; border-radius:20px; margin-bottom:10px;
+    letter-spacing:0.5px;
+  }
+  .result-card video{ width:100%; max-width:280px; border-radius:10px; border:1px solid var(--line); }
+  .result-card .title{ color:var(--gold); font-weight:700; margin:14px 0 4px; font-size:16px; }
+  .result-card .reason{ color:var(--muted); font-size:13px; margin-bottom:16px; }
+  .result-card .status{ color:var(--muted); font-size:13px; padding:20px 0; }
+  .dl-btn{ width:auto; padding:12px 28px; display:inline-block; text-decoration:none; }
+
+  .error{ color:var(--danger); font-size:13px; margin-top:10px; display:none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Clipsmith</h1>
+  <p>Upload a long video → get a captioned, viral-ready vertical short</p>
+</header>
+
+<main>
+
+  <div class="step">
+    <div class="step-label"><span class="step-num">1</span> Groq API Key</div>
+    <input type="password" id="apiKey" placeholder="gsk_...">
+    <div class="hint">
+      Free key from <a href="https://console.groq.com/keys" target="_blank">console.groq.com/keys</a>.
+      Stored only in your browser (localStorage) — never sent anywhere except Groq.
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-label"><span class="step-num">2</span> Upload your video</div>
+    <div id="dropzone">
+      <p id="dzText">Drag a video file here, or click to browse</p>
+      <p id="fileName"></p>
+    </div>
+    <input type="file" id="fileInput" accept="video/*" style="display:none">
+  </div>
+
+  <div class="step">
+    <div class="step-label"><span class="step-num">3</span> Clip length</div>
+    <div class="row">
+      <div>
+        <label class="small">Min seconds</label>
+        <input type="number" id="minLen" value="30">
+      </div>
+      <div>
+        <label class="small">Max seconds</label>
+        <input type="number" id="maxLen" value="60">
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-label"><span class="step-num">4</span> How many shorts?</div>
+    <input type="number" id="numShorts" value="1" min="1" max="8">
+    <div class="hint">The system finds this many distinct viral moments (non-overlapping) and renders a short for each, ranked best first.</div>
+  </div>
+
+  <button id="processBtn" disabled>Upload a video to begin</button>
+  <div class="progress-bar" id="progressBar"><div id="progressFill"></div></div>
+  <div id="log"></div>
+  <div class="error" id="errorBox"></div>
+
+  <div id="results"></div>
+
+</main>
+
+<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
+<script>
+const { createFFmpeg, fetchFile } = FFmpeg;
+const ffmpeg = createFFmpeg({ log: false });
+
+const apiKeyInput = document.getElementById('apiKey');
+const fileInput = document.getElementById('fileInput');
+const dropzone = document.getElementById('dropzone');
+const fileNameEl = document.getElementById('fileName');
+const dzText = document.getElementById('dzText');
+const processBtn = document.getElementById('processBtn');
+const logEl = document.getElementById('log');
+const progressBar = document.getElementById('progressBar');
+const progressFill = document.getElementById('progressFill');
+const errorBox = document.getElementById('errorBox');
+const resultsBox = document.getElementById('results');
+
+let selectedFile = null;
+
+apiKeyInput.value = localStorage.getItem('clipsmith_groq_key') || '';
+apiKeyInput.addEventListener('input', () => {
+  localStorage.setItem('clipsmith_groq_key', apiKeyInput.value.trim());
+});
+
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault(); dropzone.classList.remove('drag');
+  if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => {
+  if (e.target.files.length) setFile(e.target.files[0]);
+});
+
+function setFile(f) {
+  selectedFile = f;
+  fileNameEl.textContent = f.name;
+  dzText.textContent = 'Selected:';
+  processBtn.disabled = false;
+  processBtn.textContent = 'Create Short';
+}
+
+function log(msg) {
+  logEl.style.display = 'block';
+  logEl.textContent += msg + '\n';
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function setProgress(pct) {
+  progressBar.style.display = 'block';
+  progressFill.style.width = pct + '%';
+}
+function showError(msg) {
+  errorBox.style.display = 'block';
+  errorBox.textContent = 'Error: ' + msg;
+  processBtn.disabled = false;
+  processBtn.textContent = 'Try Again';
+}
+
+processBtn.addEventListener('click', runPipeline);
+
+async function runPipeline() {
+  errorBox.style.display = 'none';
+  resultsBox.innerHTML = '';
+  logEl.textContent = '';
+  const apiKey = apiKeyInput.value.trim();
+  if (!apiKey) { showError('Add your Groq API key first.'); return; }
+  if (!selectedFile) { showError('Choose a video file first.'); return; }
+
+  processBtn.disabled = true;
+  processBtn.textContent = 'Processing...';
+
+  try {
+    if (!ffmpeg.isLoaded()) {
+      log('Loading video engine (first time only, ~30s)...');
+      await ffmpeg.load();
+    }
+
+    log('Reading video file...');
+    ffmpeg.FS('writeFile', 'input.mp4', await fetchFile(selectedFile));
+    setProgress(8);
+
+    log('Extracting audio...');
+    await ffmpeg.run('-i', 'input.mp4', '-vn', '-acodec', 'libmp3lame', '-ar', '16000', '-ac', '1', '-b:a', '64k', 'audio.mp3');
+    const audioData = ffmpeg.FS('readFile', 'audio.mp3');
+    setProgress(20);
+
+    log('Transcribing with Groq Whisper...');
+    const transcript = await transcribeAudio(audioData, apiKey);
+    setProgress(35);
+    log(`Transcript: ${transcript.words.length} words captured.`);
+
+    const minLen = parseInt(document.getElementById('minLen').value) || 30;
+    const maxLen = parseInt(document.getElementById('maxLen').value) || 60;
+    const numShorts = Math.min(8, Math.max(1, parseInt(document.getElementById('numShorts').value) || 1));
+
+    log(`Finding the top ${numShorts} viral moment(s)...`);
+    const highlights = await findHighlights(transcript.text, apiKey, minLen, maxLen, numShorts);
+    setProgress(45);
+    log(`Found ${highlights.length} moment(s).`);
+
+    // Create a placeholder card per short so the user sees progress as each finishes
+    highlights.forEach((h, i) => {
+      const card = document.createElement('div');
+      card.className = 'result-card';
+      card.id = `card-${i}`;
+      card.innerHTML = `
+        <div class="rank">SHORT ${i + 1} of ${highlights.length}</div>
+        <div class="status">Rendering — ${h.start.toFixed(1)}s to ${h.end.toFixed(1)}s...</div>
+      `;
+      resultsBox.appendChild(card);
+    });
+
+    const progressPerClip = 50 / highlights.length;
+    for (let i = 0; i < highlights.length; i++) {
+      const h = highlights[i];
+      log(`Rendering short ${i + 1}/${highlights.length}: "${h.title}"...`);
+
+      const clipWords = transcript.words.filter(w => w.start >= h.start && w.end <= h.end);
+      const drawtextFilters = buildDrawtextChain(clipWords, h.start);
+      const duration = h.end - h.start;
+      const vf = `crop=ih*9/16:ih,scale=1080:1920${drawtextFilters ? ',' + drawtextFilters : ''}`;
+      const outName = `output_${i}.mp4`;
+
+      await ffmpeg.run(
+        '-ss', String(h.start), '-i', 'input.mp4', '-t', String(duration),
+        '-vf', vf, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23',
+        '-c:a', 'aac', '-b:a', '128k', outName
+      );
+
+      const outData = ffmpeg.FS('readFile', outName);
+      const blob = new Blob([outData.buffer], { type: 'video/mp4' });
+      const url = URL.createObjectURL(blob);
+
+      const card = document.getElementById(`card-${i}`);
+      card.innerHTML = `
+        <div class="rank">SHORT ${i + 1} of ${highlights.length}</div>
+        <video controls playsinline src="${url}"></video>
+        <div class="title">${h.title}</div>
+        <div class="reason">${h.reason || ''}</div>
+        <a class="dl-btn" href="${url}" download="short_${i + 1}.mp4"><button style="width:auto">Download</button></a>
+      `;
+
+      setProgress(45 + progressPerClip * (i + 1));
+    }
+
+    log('Done!');
+    processBtn.disabled = false;
+    processBtn.textContent = 'Create More';
+
+  } catch (err) {
+    console.error(err);
+    showError(err.message || String(err));
+  }
+}
+
+async function transcribeAudio(audioData, apiKey) {
+  const form = new FormData();
+  form.append('file', new Blob([audioData.buffer], { type: 'audio/mp3' }), 'audio.mp3');
+  form.append('model', 'whisper-large-v3-turbo');
+  form.append('response_format', 'verbose_json');
+  form.append('timestamp_granularities[]', 'word');
+
+  const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${apiKey}` },
+    body: form
+  });
+  if (!res.ok) throw new Error('Transcription failed: ' + (await res.text()));
+  const data = await res.json();
+
+  const words = (data.words || []).map(w => ({ text: w.word.trim(), start: w.start, end: w.end }));
+  const text = (data.segments || []).map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text.trim()}`).join('\n')
+    || data.text || '';
+  return { text, words };
+}
+
+async function findHighlights(transcript, apiKey, minLen, maxLen, count) {
+  const prompt = `You are a short-form video editor who finds viral moments in long videos for YouTube Shorts / Reels / TikTok.
+
+Below is a timestamped transcript. Each line is [start-end] text.
+
+Find the TOP ${count} best, DISTINCT, NON-OVERLAPPING continuous segments, each between ${minLen} and ${maxLen} seconds, ranked from most viral to least. Prioritize for each:
+- A strong hook in the first 2-3 seconds (question, bold claim, shocking statement)
+- Emotional peaks, surprising facts, punchlines, or a clear payoff
+- A self-contained idea that makes sense without the rest of the video
+- Natural start/end points (don't cut mid-sentence)
+Segments must not overlap in time with each other. If the video doesn't contain ${count} strong distinct moments, return fewer rather than padding with weak ones.
+
+Respond ONLY with a JSON array, no other text, in this exact format:
+[{"start": <float seconds>, "end": <float seconds>, "title": "<catchy short-caption-worthy title, under 60 chars>", "reason": "<one sentence on why this will hook viewers>"}]
+
+Transcript:
+${transcript}`;
+
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'llama-3.3-70b-versatile',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.4
+    })
+  });
+  if (!res.ok) throw new Error('Highlight selection failed: ' + (await res.text()));
+  const data = await res.json();
+  let content = data.choices[0].message.content.trim();
+  content = content.replace(/^```(json)?/i, '').replace(/```$/, '').trim();
+  let parsed = JSON.parse(content);
+  if (!Array.isArray(parsed)) parsed = [parsed];
+
+  // Sanity-filter: valid length, then drop any that overlap a higher-ranked one
+  const clean = [];
+  for (const h of parsed) {
+    if (typeof h.start !== 'number' || typeof h.end !== 'number') continue;
+    if (h.end - h.start < 5) continue;
+    const overlaps = clean.some(c => h.start < c.end && h.end > c.start);
+    if (!overlaps) clean.push(h);
+  }
+  if (!clean.length) throw new Error('Model did not return any usable segments, try again.');
+  return clean.slice(0, count);
+}
+
+// Big bold 2-3 word chunks, "Hormozi style" captions — reliable with ffmpeg.wasm's
+// built-in font (no external font/subtitle filter needed).
+function buildDrawtextChain(words, clipStart, chunkSize = 3) {
+  if (!words.length) return '';
+  const chunks = [];
+  for (let i = 0; i < words.length; i += chunkSize) chunks.push(words.slice(i, i + chunkSize));
+
+  const filters = chunks.map(chunk => {
+    const start = (chunk[0].start - clipStart).toFixed(2);
+    const end = (chunk[chunk.length - 1].end - clipStart).toFixed(2);
+    const text = chunk.map(w => w.text.toUpperCase()).join(' ')
+      .replace(/\\/g, '').replace(/:/g, '\\:').replace(/'/g, '');
+    return `drawtext=text='${text}':fontsize=64:fontcolor=white:borderw=5:bordercolor=black:` +
+           `x=(w-text_w)/2:y=h-500:enable='between(t,${start},${end})'`;
+  });
+  return filters.join(',');
+}
+</script>
+</body>
+</html>
